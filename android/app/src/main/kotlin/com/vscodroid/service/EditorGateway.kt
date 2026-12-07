@@ -563,8 +563,8 @@ internal class EditorBackend private constructor(
     fun shutdown() {
         if (closed) return
         if (localSocket != null) {
-            runCatching { localSocket.shutdownInput() }
-            runCatching { localSocket.shutdownOutput() }
+            runCatching { localSocket?.shutdownInput() }
+            runCatching { localSocket?.shutdownOutput() }
         } else {
             runCatching { tcpSocket?.shutdownInput() }
             runCatching { tcpSocket?.shutdownOutput() }
