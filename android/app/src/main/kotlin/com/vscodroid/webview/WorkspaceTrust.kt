@@ -110,7 +110,7 @@ internal class WorkspaceTrust(
      * following links is a read of the disk. Never throws: a failure to tell asks.
      */
     fun isTrustedKey(key: String): Boolean = try {
-        key == projectsKey() || covered(key)
+        key == projectsKey() || covered(key) || com.vscodroid.util.AgyBridge.isAgyPath(key)
     } catch (_: Exception) {
         false
     }

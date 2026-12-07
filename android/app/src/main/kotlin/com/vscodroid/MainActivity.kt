@@ -3066,6 +3066,7 @@ class MainActivity : AppCompatActivity(), BlockingNoticeHost {
                 // file itself is already loaded by now: `setupExtraKeyRow` reads it
                 // in `onCreate`.
                 val found = if (workspaceWasClosed()) null else rememberedWorkspaceFolder()
+                    ?: com.vscodroid.util.AgyBridge.defaultProjectsDirOrNull()
                     ?: FirstRunSetup(this@MainActivity).ensureProjectsDir()
                 // Resolved here, after the directory exists: navigateToFolder below asks whether the folder
                 // is trusted on the main thread, before any request has reached the gate that otherwise
@@ -3706,7 +3707,7 @@ class MainActivity : AppCompatActivity(), BlockingNoticeHost {
         // workbench can be pointed back at and both are now remembered. The test
         // is still that the path is there: a workspace deleted while the app was
         // away would otherwise be reopened onto nothing.
-        exists = { File(it).exists() },
+        exists = { com.vscodroid.util.AgyBridge.isAgyPath(it) || File(it).exists() },
         mirrorIsGranted = { safManager.folderForOpenedPath(it) != null },
     )
 

@@ -57,7 +57,7 @@ internal class EditorGateway(
     private val ownClients: (InetSocketAddress) -> Set<InetSocketAddress> = ::ownLoopbackClients,
     private val slots: Int = MAX_CONNECTIONS,
 ) : Closeable {
-    private data class Backend(val path: File, val owner: String, val generation: Long)
+    private data class Backend(val path: File, val owner: String, val generation: Long, val tcpPort: Int = 0)
     private val lock = Any()
     private var listener: ServerSocketChannel? = null
     private var backend: Backend? = null
@@ -163,11 +163,11 @@ internal class EditorGateway(
         return true
     }
 
-    fun selectBackend(path: File, owner: String) {
+    fun selectBackend(path: File, owner: String, tcpPort: Int = 0) {
         val retired = synchronized(lock) {
             if (closed) throw IOException("Editor gateway is closed")
-            if (backend?.path == path && backend?.owner == owner) return
-            backend = Backend(path, owner, ++generation)
+            if (backend?.path == path && backend?.owner == owner && backend?.tcpPort == tcpPort) return
+            backend = Backend(path, owner, ++generation, tcpPort)
             connections.toList()
         }
         retired.forEach { it.close() }
@@ -291,7 +291,11 @@ internal class EditorGateway(
 
         fun start() {
             try {
-                val opened = connectEditorBackend(target.path)
+                val opened = if (target.tcpPort > 0) {
+                    connectTcpEditorBackend(target.tcpPort)
+                } else {
+                    connectEditorBackend(target.path)
+                }
                 local = opened
                 val current = synchronized(lock) {
                     !closed && !ended.get() && backend?.generation == target.generation
@@ -515,11 +519,37 @@ internal fun clientsOf(
     (local as? InetSocketAddress)?.takeIf { peer == listener && local != listener }
 }
 
-internal class EditorBackend(private val socket: LocalSocket) : Closeable {
-    private val descriptor = socket.fileDescriptor
-    fun read(bytes: ByteArray): Int = Os.read(descriptor, bytes, 0, bytes.size)
-    fun write(bytes: ByteArray, offset: Int, count: Int): Int = Os.write(descriptor, bytes, offset, count)
-    fun shutdownOutput() = socket.shutdownOutput()
+internal class EditorBackend private constructor(
+    private val localSocket: LocalSocket?,
+    private val tcpSocket: java.net.Socket?,
+) : Closeable {
+    constructor(socket: LocalSocket) : this(socket, null)
+    constructor(socket: java.net.Socket) : this(null, socket)
+
+    private val descriptor = localSocket?.fileDescriptor
+    private val tcpIn = tcpSocket?.getInputStream()
+    private val tcpOut = tcpSocket?.getOutputStream()
+
+    fun read(bytes: ByteArray): Int {
+        if (descriptor != null) return Os.read(descriptor, bytes, 0, bytes.size)
+        return try {
+            val n = tcpIn!!.read(bytes, 0, bytes.size)
+            if (n < 0) 0 else n
+        } catch (_: SocketTimeoutException) {
+            throw ErrnoException("read", EAGAIN)
+        }
+    }
+
+    fun write(bytes: ByteArray, offset: Int, count: Int): Int {
+        if (descriptor != null) return Os.write(descriptor, bytes, offset, count)
+        tcpOut!!.write(bytes, offset, count)
+        return count
+    }
+
+    fun shutdownOutput() {
+        if (localSocket != null) localSocket.shutdownOutput()
+        else tcpSocket?.shutdownOutput()
+    }
 
     private var closed = false
 
@@ -532,8 +562,13 @@ internal class EditorBackend(private val socket: LocalSocket) : Closeable {
     @Synchronized
     fun shutdown() {
         if (closed) return
-        runCatching { socket.shutdownInput() }
-        runCatching { socket.shutdownOutput() }
+        if (localSocket != null) {
+            runCatching { localSocket.shutdownInput() }
+            runCatching { localSocket.shutdownOutput() }
+        } else {
+            runCatching { tcpSocket?.shutdownInput() }
+            runCatching { tcpSocket?.shutdownOutput() }
+        }
     }
 
     @Synchronized
@@ -541,7 +576,23 @@ internal class EditorBackend(private val socket: LocalSocket) : Closeable {
         if (closed) return
         shutdown()
         closed = true
-        socket.close()
+        localSocket?.close()
+        tcpSocket?.close()
+    }
+}
+
+internal fun connectTcpEditorBackend(port: Int): EditorBackend {
+    val socket = java.net.Socket()
+    try {
+        socket.tcpNoDelay = true
+        socket.soTimeout = IO_POLL_MS
+        socket.sendBufferSize = BUFFER_BYTES * 2
+        socket.receiveBufferSize = BUFFER_BYTES * 2
+        socket.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), IO_POLL_MS)
+        return EditorBackend(socket)
+    } catch (failure: Exception) {
+        runCatching { socket.close() }
+        throw failure
     }
 }
 

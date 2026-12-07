@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.system.OsConstants
 import com.vscodroid.setup.commentsBlanked
+import com.vscodroid.util.AgyBridge
 import com.vscodroid.util.Environment
 import com.vscodroid.util.Logger
 import com.vscodroid.util.PortFinder
@@ -842,6 +843,8 @@ class ProcessManager internal constructor(
         // It forwards extensions-dir, user-data-dir, server-data-dir and logsPath,
         // and supplies the remaining editor flags.
         val heapMb = heapCeilingForDevice()
+        val agyUid = AgyBridge.detectAgyUid()
+        val backendTcpPort = if (agyUid != null) AgyBridge.pickBackendTcpPort() else 0
         val command = listOf(
             nodePath,
             "--max-old-space-size=$heapMb",
@@ -857,11 +860,25 @@ class ProcessManager internal constructor(
         )
 
         return try {
-            val processBuilder = ProcessBuilder(command).apply {
-                environment().putAll(env)
-                environment()["VSCODROID_SERVER_RUN_ID"] = runId
-                redirectErrorStream(true)
-                directory(context.filesDir)
+            val processBuilder = if (agyUid != null) {
+                Logger.i(tag, "Starting server in AGY mode (uid=$agyUid, backendPort=$backendTcpPort)")
+                AgyBridge.buildServerProcessBuilder(
+                    context = context,
+                    agyUid = agyUid,
+                    nodePath = nodePath,
+                    serverScript = serverScript,
+                    backendPort = backendTcpPort,
+                    env = env,
+                    runId = runId,
+                    heapMb = heapMb,
+                )
+            } else {
+                ProcessBuilder(command).apply {
+                    environment().putAll(env)
+                    environment()["VSCODROID_SERVER_RUN_ID"] = runId
+                    redirectErrorStream(true)
+                    directory(context.filesDir)
+                }
             }
             if (synchronized(readinessLock) { isShuttingDown || generation != stopGeneration || !canStart() }) {
                 releaseOriginOfRefusedStart(gateway, listenersAtStart)
@@ -892,7 +909,7 @@ class ProcessManager internal constructor(
                 if (isShuttingDown || generation != stopGeneration || !canStart()) {
                     false
                 } else {
-                    gateway.selectBackend(backendSocket, runId)
+                    gateway.selectBackend(backendSocket, runId, backendTcpPort)
                     serverRunId = runId
                     serverProcess = spawned
                     // Publish the owner and its readers together so Stop captures one run.
@@ -1638,6 +1655,7 @@ class ProcessManager internal constructor(
         // its child exited, and the reap finds nothing. One that left before its handler
         // ran (dead before Stop, or killed by the signal it had no handler for yet) left
         // the note and the child, and the reap ends that child by its run identity.
+        AgyBridge.stopByRunId(runId)
         reapOwnedEditor(runId, origin)
     }
 
