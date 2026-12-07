@@ -181,7 +181,7 @@ object AgyBridge {
         if (runId.isNullOrBlank() || !runId.matches(Regex("^[A-Za-z0-9-]{1,128}$"))) return
         try {
             val cmd = "for p in /proc/[0-9]*; do " +
-                "grep -qa 'VSCODROID_SERVER_RUN_ID=$runId' \"\$p/environ\" 2>/dev/null && kill -TERM \"\${p##*/}\" 2>/dev/null; " +
+                "grep -qa 'VSCODROID_SERVER_RUN_ID=$runId' \"${'$'}p/environ\" 2>/dev/null && kill -TERM \"${'$'}{p##*/}\" 2>/dev/null; " +
                 "done; true"
             ProcessBuilder(suBin, "-mm", "-c", cmd).start().waitFor()
         } catch (_: Exception) {
