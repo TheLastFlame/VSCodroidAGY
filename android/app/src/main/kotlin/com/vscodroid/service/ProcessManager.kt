@@ -1640,9 +1640,16 @@ class ProcessManager internal constructor(
     }
 
     private fun stopOwnedProcess(process: Process, runId: String?, origin: Int = _port) {
+        val isAgy = AgyBridge.detectAgyUid() != null
+        if (isAgy) {
+            // In AGY mode the server tree runs under AGY's UID via su -mm, so process.destroy()
+            // from VSCodroid's UID gets EPERM. Terminate the tree via root first.
+            AgyBridge.stopByRunId(runId)
+        }
         try {
             process.destroy()
-            val exited = process.waitFor(GRACEFUL_STOP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            val waitMs = if (isAgy) 1500L else GRACEFUL_STOP_TIMEOUT_MS
+            val exited = process.waitFor(waitMs, TimeUnit.MILLISECONDS)
             if (exited) {
                 Logger.i(tag, "Server stopped with exit code ${process.exitValue()}")
             } else {
@@ -1657,12 +1664,15 @@ class ProcessManager internal constructor(
         // its child exited, and the reap finds nothing. One that left before its handler
         // ran (dead before Stop, or killed by the signal it had no handler for yet) left
         // the note and the child, and the reap ends that child by its run identity.
-        AgyBridge.stopByRunId(runId)
+        if (isAgy) AgyBridge.stopByRunId(runId)
         reapOwnedEditor(runId, origin)
     }
 
     private fun reapOwnedEditor(runId: String?, origin: Int = _port) {
         if (runId == null) return
+        if (AgyBridge.detectAgyUid() != null) {
+            AgyBridge.stopByRunId(runId)
+        }
         // The note may first appear while the bounded bootstrap wait is running.
         val capturedNote = recordedEditorNote()?.takeIf {
             runCatching { JSONObject(it).optString("runId", "") == runId }.getOrDefault(false)

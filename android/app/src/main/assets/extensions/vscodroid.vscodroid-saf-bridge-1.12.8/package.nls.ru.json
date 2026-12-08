@@ -12,6 +12,8 @@
   "command.clearCaches": "VSCodroid: Очистить кэши",
   "command.manageToolchains": "VSCodroid: Наборы инструментов",
   "command.toggleExtraKeyRow": "VSCodroid: Показать или скрыть ряд дополнительных клавиш",
+  "command.customizeExtraKeyRow": "VSCodroid: Настроить панель клавиш и экран",
+  "command.toggleFullScreen": "VSCodroid: Полноэкранный режим",
   "command.uiScale": "VSCodroid: Масштаб интерфейса",
   "command.about": "VSCodroid: О приложении",
   "command.copyBugReport": "VSCodroid: Скопировать отчёт об ошибке",

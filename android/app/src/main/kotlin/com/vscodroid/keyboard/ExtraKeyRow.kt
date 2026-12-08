@@ -118,7 +118,23 @@ class ExtraKeyRow @JvmOverloads constructor(
      * turns.
      */
     private var pages: List<KeyPage> =
-        KeyPages.forSmallestWidthDp(resources.configuration.smallestScreenWidthDp)
+        ExtraKeyCustomizer.buildPages(context, currentWindowWidthDp())
+
+    var isFullScreen: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            ViewCompat.requestApplyInsets(this)
+        }
+
+    var onOpenSettings: (() -> Unit)? = null
+
+    private fun currentWindowWidthDp(): Int {
+        val cfg = resources.configuration
+        return if (cfg.screenWidthDp > 0) cfg.screenWidthDp else cfg.smallestScreenWidthDp
+    }
+
+    private fun currentPagerHeightDp(): Int = ExtraKeyCustomizer.getRowHeightDp(context)
 
     private val viewPager: ViewPager2
     private val dotContainer: LinearLayout
@@ -317,7 +333,7 @@ class ExtraKeyRow @JvmOverloads constructor(
 
         // ViewPager2 for swipeable key pages
         viewPager = ViewPager2(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dpToPx(PAGER_HEIGHT_DP))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dpToPx(currentPagerHeightDp()))
             offscreenPageLimit = 1
         }
         addView(viewPager)
@@ -376,7 +392,28 @@ class ExtraKeyRow @JvmOverloads constructor(
      * saying so.
      */
     val rowHeightPx: Int
-        get() = dpToPx(PAGER_HEIGHT_DP) + dotContainer.minimumHeight + dpToPx(2) + dpToPx(4)
+        get() {
+            val dotsHeight = if (dotContainer.visibility == View.VISIBLE) {
+                dotContainer.minimumHeight + dpToPx(2) + dpToPx(4)
+            } else {
+                0
+            }
+            return dpToPx(currentPagerHeightDp()) + dotsHeight
+        }
+
+    fun reloadConfig() {
+        longPressPopup?.dismiss()
+        longPressPopup = null
+        pages = ExtraKeyCustomizer.buildPages(context, currentWindowWidthDp())
+        viewPager.layoutParams = viewPager.layoutParams.apply {
+            height = dpToPx(currentPagerHeightDp())
+        }
+        setupAdapter()
+        setupDots()
+        viewPager.setCurrentItem(0, false)
+        requestLayout()
+        ViewCompat.requestApplyInsets(this)
+    }
 
     private var densityDpi = resources.configuration.densityDpi
 
@@ -474,12 +511,14 @@ class ExtraKeyRow @JvmOverloads constructor(
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
 
-            // Pad container: top for status bar, bottom for max(nav bar, keyboard).
-            // This ensures the WebView content area shrinks when the keyboard opens.
-            // The container is a vertical LinearLayout, so this row then takes its
-            // own height out of the WebView rather than covering the page.
-            val bottomInset = maxOf(bars.bottom, ime.bottom)
-            v.setPadding(bars.left, bars.top, bars.right, bottomInset)
+            // Edge-to-Edge:
+            // - In fullscreen mode, omit top bar padding so the editor spans the full display.
+            // - When the soft keyboard is hidden, omit bottom gesture-bar padding so the WebView
+            //   draws cleanly all the way to the bottom edge behind the transparent gesture bar.
+            // - When the soft keyboard is visible, lift the container by ime.bottom.
+            val topInset = if (isFullScreen) 0 else bars.top
+            val bottomInset = if (imeVisible) ime.bottom else 0
+            v.setPadding(bars.left, topInset, bars.right, bottomInset)
 
             // What the page would be left with if this row took its height too.
             //
@@ -611,6 +650,11 @@ class ExtraKeyRow @JvmOverloads constructor(
                 marginStart = dpToPx(8)
             },
         )
+        dotContainer.visibility = if (pageCount > 1 || latchedModifierLabel(ctrlActive, altActive, shiftActive) != null) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
         updateDots(0)
     }
 
@@ -671,6 +715,10 @@ class ExtraKeyRow @JvmOverloads constructor(
     }
 
     private fun handleKeyAction(key: String, isActive: Boolean, button: ExtraKeyButton) {
+        if (key == ExtraKeyCustomizer.SETTINGS_KEY_VALUE) {
+            onOpenSettings?.invoke()
+            return
+        }
         when (key) {
             "Ctrl" -> {
                 ctrlActive = isActive
@@ -759,12 +807,13 @@ class ExtraKeyRow @JvmOverloads constructor(
         longPressPopup = null
         val densityChanged = densityDpi != newConfig.densityDpi
         densityDpi = newConfig.densityDpi
-        val repacked = KeyPages.forSmallestWidthDp(newConfig.smallestScreenWidthDp)
+        val widthDp = if (newConfig.screenWidthDp > 0) newConfig.screenWidthDp else newConfig.smallestScreenWidthDp
+        val repacked = ExtraKeyCustomizer.buildPages(context, widthDp)
         if (repacked == pages && !densityChanged) return
         val selectedPage = viewPager.currentItem
         pages = repacked
         if (densityChanged) {
-            viewPager.layoutParams.height = dpToPx(PAGER_HEIGHT_DP)
+            viewPager.layoutParams.height = dpToPx(currentPagerHeightDp())
             modifierBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             val metrics = modifierBadge.paint.fontMetricsInt
             dotContainer.minimumHeight = maxOf(dpToPx(DOT_SIZE_DP), metrics.descent - metrics.ascent)
@@ -857,6 +906,7 @@ class ExtraKeyRow @JvmOverloads constructor(
         val label = latchedModifierLabel(ctrlActive, altActive, shiftActive)
         modifierBadge.text = label.orEmpty()
         modifierBadge.visibility = if (label == null) View.GONE else View.VISIBLE
+        dotContainer.visibility = if (pages.size > 1 || label != null) View.VISIBLE else View.GONE
         // The spoken half of the same cue, and the reason the badge carries no
         // description of its own: see [pageIndicatorText].
         dotContainer.contentDescription = pageIndicatorText(viewPager.currentItem)

@@ -66,7 +66,7 @@ class KeyPageAdapter(
                         text = item.label
                         keyValue = item.value
                         isToggle = item.isToggle
-                        contentDescription = context.getString(item.contentDescriptionRes)
+                        contentDescription = item.customDescription ?: context.getString(item.contentDescriptionRes)
                         alternates = item.alternates
                         fixedModifiers = item.fixedModifiers
                         applyRoundedBackground(context.getColor(R.color.colorExtraKeyBg))

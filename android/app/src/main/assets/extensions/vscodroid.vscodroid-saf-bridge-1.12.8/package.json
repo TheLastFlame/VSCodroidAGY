@@ -62,6 +62,14 @@
         "title": "%command.toggleExtraKeyRow%"
       },
       {
+        "command": "vscodroid.customizeExtraKeyRow",
+        "title": "%command.customizeExtraKeyRow%"
+      },
+      {
+        "command": "vscodroid.toggleFullScreen",
+        "title": "%command.toggleFullScreen%"
+      },
+      {
         "command": "vscodroid.uiScale",
         "title": "%command.uiScale%"
       },
@@ -104,6 +112,14 @@
         },
         {
           "command": "vscodroid.toggleExtraKeyRow",
+          "group": "remote_20_vscodroid_keys"
+        },
+        {
+          "command": "vscodroid.customizeExtraKeyRow",
+          "group": "remote_20_vscodroid_keys"
+        },
+        {
+          "command": "vscodroid.toggleFullScreen",
           "group": "remote_20_vscodroid_keys"
         },
         {

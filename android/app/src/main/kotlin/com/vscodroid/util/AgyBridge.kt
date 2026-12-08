@@ -2,6 +2,8 @@ package com.vscodroid.util
 
 import android.content.Context
 import android.os.Process
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -74,6 +76,38 @@ object AgyBridge {
         ServerSocket(0).use { it.localPort }
 
     /**
+     * Ensures Machine/settings.json uses AGY's own bash, git, python3 and rust-analyzer
+     * instead of VSCodroid's bundled toolchain and libtermux-exec.so preload.
+     */
+    fun ensureAgySettings(context: Context) {
+        try {
+            val settingsFile = File(Environment.getMachineSettingsPath(context))
+            settingsFile.parentFile?.mkdirs()
+            val root = if (settingsFile.isFile) {
+                runCatching { JSONObject(settingsFile.readText()) }.getOrElse { JSONObject() }
+            } else {
+                JSONObject()
+            }
+            root.put("terminal.integrated.env.linux", JSONObject())
+            root.put("terminal.integrated.defaultProfile.linux", "bash")
+            val bashProfile = JSONObject().apply {
+                put("path", "$AGY_PREFIX/bin/bash")
+                put("args", JSONArray())
+                put("icon", "terminal-bash")
+            }
+            val profiles = root.optJSONObject("terminal.integrated.profiles.linux") ?: JSONObject()
+            profiles.put("bash", bashProfile)
+            root.put("terminal.integrated.profiles.linux", profiles)
+            root.put("git.path", "$AGY_PREFIX/bin/git")
+            root.put("python.defaultInterpreterPath", "$AGY_PREFIX/bin/python3")
+            root.put("rust-analyzer.server.path", "$AGY_PREFIX/bin/rust-analyzer")
+            settingsFile.writeText(root.toString(4))
+        } catch (e: Exception) {
+            Logger.w(TAG, "Could not update Machine/settings.json for AGY: ${e.message}")
+        }
+    }
+
+    /**
      * Builds a ProcessBuilder that launches VSCodroid's patched Code-OSS server
      * under AGY's UID (`com.agy`) with AGY's full toolchain environment (`cargo`,
      * `rustc`, `node`, `git`, `pkg`, `bash`, TLS certs) and VSCodroid's own Node
@@ -94,6 +128,10 @@ object AgyBridge {
         val filesDir = context.filesDir.absolutePath
         val cacheDir = context.cacheDir.absolutePath
         val nativeLibDir = context.applicationInfo.nativeLibraryDir
+        val tokenPath = Environment.getConnectionTokenPath(context)
+        val userDataDir = Environment.getUserDataDir(context)
+
+        ensureAgySettings(context)
 
         val mergedEnv = LinkedHashMap<String, String>(env)
         mergedEnv["HOME"] = AGY_HOME
@@ -149,27 +187,43 @@ object AgyBridge {
 
         val innerCmd = buildString {
             append(exportLines)
+            append("umask 002\n")
             append("cd ").append(shQuote(AGY_PROJECTS)).append(" 2>/dev/null || cd ").append(shQuote(AGY_HOME)).append('\n')
             append("exec ").append(nodeArgs)
         }
 
-        // Prepare inotify limit & group write access on VSCodroid's data dirs so AGY_UID
-        // (with supplementary group vscUid) can write settings, extensions, logs, and pid notes.
+        // Prepare inotify limit, shared token, and setgid group write access on VSCodroid's
+        // data dirs so AGY_UID (with supplementary group vscUid) and VSCodroid's own UID
+        // can both read/write settings, token, extensions, logs, and pid notes.
         val outerScript = buildString {
             append("if [ -w /proc/sys/fs/inotify/max_user_watches ]; then echo 524288 > /proc/sys/fs/inotify/max_user_watches 2>/dev/null || true; fi\n")
             append("mkdir -p ").append(shQuote("$AGY_PREFIX/tmp")).append(' ')
                 .append(shQuote(Environment.getExtensionsDir(context))).append(' ')
-                .append(shQuote(Environment.getUserDataDir(context))).append(' ')
+                .append(shQuote(userDataDir)).append(' ')
+                .append(shQuote("$userDataDir/data")).append(' ')
+                .append(shQuote("$userDataDir/data/User")).append(' ')
+                .append(shQuote("$userDataDir/data/Machine")).append(' ')
                 .append(shQuote(Environment.getLogsDir(context))).append('\n')
+            // Pre-create token owned by vscUid with mode 0660 so both app and server can read it.
+            append("if [ ! -s ").append(shQuote(tokenPath)).append(" ]; then cat /proc/sys/kernel/random/uuid > ")
+                .append(shQuote(tokenPath)).append(" 2>/dev/null || true; fi\n")
+            append("chown ").append(vscUid).append(':').append(vscUid).append(' ').append(shQuote(tokenPath)).append(" 2>/dev/null || true\n")
+            append("chmod 660 ").append(shQuote(tokenPath)).append(" 2>/dev/null || true\n")
             val appRoot = File(filesDir).parent ?: filesDir
             append("chmod 751 ").append(shQuote(appRoot)).append(" 2>/dev/null || true\n")
             append("chmod 771 ").append(shQuote(filesDir)).append(' ').append(shQuote(cacheDir)).append(" 2>/dev/null || true\n")
             append("chmod -R g+rX ").append(shQuote("$filesDir/usr")).append(" 2>/dev/null || true\n")
+            append("chgrp -R ").append(vscUid).append(' ')
+                .append(shQuote("$filesDir/home")).append(' ')
+                .append(shQuote("$filesDir/server")).append(' ')
+                .append(shQuote("$cacheDir/tmp")).append(" 2>/dev/null || true\n")
             append("chmod -R g+rwX ")
                 .append(shQuote("$filesDir/home")).append(' ')
                 .append(shQuote("$filesDir/server")).append(' ')
                 .append(shQuote(Environment.getLogsDir(context))).append(' ')
                 .append(shQuote("$cacheDir/tmp")).append(" 2>/dev/null || true\n")
+            append("find ").append(shQuote(userDataDir)).append(' ').append(shQuote("$filesDir/server"))
+                .append(" -type d -exec chmod 2770 {} + 2>/dev/null || true\n")
             append("exec ").append(shQuote(suBin))
                 .append(" -g ").append(agyUid)
                 .append(" -G ").append(vscUid)
@@ -185,12 +239,20 @@ object AgyBridge {
     }
 
     fun stopByRunId(runId: String?) {
-        val suBin = cachedSuBin ?: return
         if (runId.isNullOrBlank() || !runId.matches(Regex("^[A-Za-z0-9-]{1,128}$"))) return
+        val suBin = cachedSuBin ?: SU_CANDIDATES.firstOrNull { File(it).exists() } ?: return
         try {
-            val cmd = "for p in /proc/[0-9]*; do " +
-                "grep -qa 'VSCODROID_SERVER_RUN_ID=$runId' \"${'$'}p/environ\" 2>/dev/null && kill -TERM \"${'$'}{p##*/}\" 2>/dev/null; " +
-                "done; true"
+            val cmd = buildString {
+                append("PIDS=''; ")
+                append("for p in /proc/[0-9]*; do ")
+                append("if grep -qa 'VSCODROID_SERVER_RUN_ID=").append(runId).append("' \"${'$'}p/environ\" 2>/dev/null; then ")
+                append("PIDS=\"${'$'}PIDS ${'$'}{p##*/}\"; fi; done; ")
+                append("if [ -n \"${'$'}PIDS\" ]; then ")
+                append("kill -TERM ${'$'}PIDS 2>/dev/null || true; ")
+                append("sleep 0.4; ")
+                append("kill -KILL ${'$'}PIDS 2>/dev/null || true; ")
+                append("fi; true")
+            }
             ProcessBuilder(suBin, "-mm", "-c", cmd).start().waitFor()
         } catch (_: Exception) {
         }

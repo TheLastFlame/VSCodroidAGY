@@ -609,6 +609,10 @@ class AndroidBridge(
     private val onToggleExtraKeyRow: () -> Boolean = { false },
     /** Records and applies whether the status and navigation bars are hidden. */
     private val onSetFullScreen: (Boolean) -> Unit = {},
+    /** Flips and persists Fullscreen mode, returning the new state. */
+    private val onToggleFullScreen: () -> Boolean = { false },
+    /** Opens the native dialog to customize ExtraKeyRow & Fullscreen. */
+    private val onCustomizeExtraKeyRow: () -> Unit = {},
     private val safManager: SafStorageManager? = null,
     private val onDownloadNamed: (url: String, fileName: String) -> Unit = { _, _ -> },
     private val onDownloadChunk: (requestId: String, base64: String) -> Boolean = { _, _ -> false },
@@ -1541,6 +1545,18 @@ class AndroidBridge(
     fun toggleExtraKeyRow(authToken: String): Boolean {
         if (!security.validateToken(authToken)) return false
         return onToggleExtraKeyRow()
+    }
+
+    @JavascriptInterface
+    fun toggleFullScreen(authToken: String): Boolean {
+        if (!security.validateToken(authToken)) return false
+        return onToggleFullScreen()
+    }
+
+    @JavascriptInterface
+    fun customizeExtraKeyRow(authToken: String) {
+        if (!security.validateToken(authToken)) return
+        onCustomizeExtraKeyRow()
     }
 
     // -- SSH Key Management --

@@ -214,8 +214,8 @@ class ExtraKeyButton @JvmOverloads constructor(
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         typeface = Typeface.MONOSPACE
         maxLines = 1
-        minWidth = dpToPx(48)
-        minimumHeight = dpToPx(56)
+        minWidth = dpToPx(28)
+        minimumHeight = dpToPx(28)
         isClickable = true
         isFocusable = false
 

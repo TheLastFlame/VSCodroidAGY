@@ -604,6 +604,28 @@ function activate(context) {
         }
     );
 
+    const toggleFullScreenCmd = vscode.commands.registerCommand(
+        'vscodroid.toggleFullScreen',
+        async () => {
+            try {
+                await sendBridgeCommand('toggleFullScreen');
+            } catch (/** @type {*} */ err) {
+                vscode.window.showErrorMessage(`Fullscreen toggle failed: ${err.message}`);
+            }
+        }
+    );
+
+    const customizeKeyRowCmd = vscode.commands.registerCommand(
+        'vscodroid.customizeExtraKeyRow',
+        async () => {
+            try {
+                await sendBridgeCommand('customizeExtraKeyRow');
+            } catch (/** @type {*} */ err) {
+                vscode.window.showErrorMessage(`Could not open Extra Key Row settings: ${err.message}`);
+            }
+        }
+    );
+
     // -- UI scale --
 
     // The editor and terminal font sizes reach those two and nothing else, and
@@ -1047,6 +1069,8 @@ function activate(context) {
         clearCachesCmd,
         toolchainsCmd,
         toggleKeyRowCmd,
+        toggleFullScreenCmd,
+        customizeKeyRowCmd,
         uiScaleCmd,
         aboutCmd,
         trustedFoldersCmd,

@@ -1,7 +1,10 @@
 package com.vscodroid.util
 
 import android.app.Activity
+import android.graphics.Color
+import android.os.Build
 import android.view.View
+import android.view.WindowManager
 import androidx.annotation.ColorInt
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.ViewCompat
@@ -91,27 +94,35 @@ fun View.padForSystemBars(basePx: Int = 0) {
  * set from code here beyond the two lines below. [ThemeEdgeToEdgeTest] holds the
  * attributes in place, because a theme value has no compiler to lose it.
  */
+@Suppress("DEPRECATION")
 fun Activity.drawBehindSystemBars() {
     WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.statusBarColor = Color.TRANSPARENT
+    window.navigationBarColor = Color.TRANSPARENT
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.isStatusBarContrastEnforced = false
+        window.isNavigationBarContrastEnforced = false
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        window.attributes.layoutInDisplayCutoutMode =
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    }
+    window.setBackgroundDrawable(0xFF1E1E1E.toInt().toDrawable())
     WindowCompat.getInsetsController(window, window.decorView).apply {
         isAppearanceLightStatusBars = false
         isAppearanceLightNavigationBars = false
     }
 }
 
-/**
- * Gives this window [color] as its background, with bar icons that read on it.
- *
- * The window background is what shows where no view draws: behind the
- * transparent status and navigation bars, below the extra key row while the soft
- * keyboard slides away, and below the WebView's last frame while the WebView
- * holds that frame for a navigation at the height it had with the keyboard up.
- * The WebView's own background does not show in that last space: on an API 36
- * emulator (WebView 153) a magenta one never appeared there, where the theme's
- * #1E1E1E did, as a dark band under a light editor theme.
- */
+@Suppress("DEPRECATION")
 fun Activity.paintWindow(@ColorInt color: Int) {
     window.setBackgroundDrawable(color.toDrawable())
+    window.statusBarColor = Color.TRANSPARENT
+    window.navigationBarColor = Color.TRANSPARENT
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.isStatusBarContrastEnforced = false
+        window.isNavigationBarContrastEnforced = false
+    }
     val light = isLightColor(color)
     WindowCompat.getInsetsController(window, window.decorView).apply {
         isAppearanceLightStatusBars = light

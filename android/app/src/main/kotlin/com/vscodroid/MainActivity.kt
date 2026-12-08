@@ -59,6 +59,7 @@ import com.vscodroid.bridge.ClipboardBridge
 import com.vscodroid.bridge.SecurityManager
 import com.vscodroid.keyboard.BackObserverLayout
 import com.vscodroid.keyboard.EdgeBackGesture
+import com.vscodroid.keyboard.ExtraKeyCustomizer
 import com.vscodroid.keyboard.ExtraKeyRow
 import com.vscodroid.keyboard.HardwareTyping
 import com.vscodroid.keyboard.KeyInjector
@@ -1160,6 +1161,22 @@ class MainActivity : AppCompatActivity(), BlockingNoticeHost {
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
         }
+        extraKeyRow?.isFullScreen = on
+        ViewCompat.requestApplyInsets(window.decorView)
+    }
+
+    private fun openExtraKeyCustomizer() {
+        ExtraKeyCustomizer.showDialog(
+            activity = this,
+            isFullScreen = workspacePrefs.getBoolean(KEY_FULL_SCREEN, false),
+            onToggleFullScreen = { on ->
+                workspacePrefs.edit { putBoolean(KEY_FULL_SCREEN, on) }
+                applyFullScreen(on)
+            },
+            onChanged = {
+                extraKeyRow?.reloadConfig()
+            },
+        )
     }
 
     /**
@@ -2189,6 +2206,10 @@ class MainActivity : AppCompatActivity(), BlockingNoticeHost {
         // Before the first inset dispatch, so a row the user hid never flashes up
         // with the first keyboard of the session.
         extraKeyRow?.hiddenByUser = workspacePrefs.getBoolean(KEY_EXTRA_KEY_ROW_HIDDEN, false)
+        val savedFullScreen = workspacePrefs.getBoolean(KEY_FULL_SCREEN, false)
+        extraKeyRow?.isFullScreen = savedFullScreen
+        if (savedFullScreen) applyFullScreen(true)
+        extraKeyRow?.onOpenSettings = { openExtraKeyCustomizer() }
         // The touch menu script refuses a menu focus only while the soft keyboard
         // is up, which is the one state where moving focus resizes the window.
         // The keyboard guard holds the keyboard down again once it has gone.
@@ -3273,6 +3294,15 @@ class MainActivity : AppCompatActivity(), BlockingNoticeHost {
             onSetFullScreen = { on ->
                 workspacePrefs.edit { putBoolean(KEY_FULL_SCREEN, on) }
                 runOnUiThread { applyFullScreen(on) }
+            },
+            onToggleFullScreen = {
+                val on = !workspacePrefs.getBoolean(KEY_FULL_SCREEN, false)
+                workspacePrefs.edit { putBoolean(KEY_FULL_SCREEN, on) }
+                runOnUiThread { applyFullScreen(on) }
+                on
+            },
+            onCustomizeExtraKeyRow = {
+                runOnUiThread { openExtraKeyCustomizer() }
             },
             safManager = safManager,
             // Not hopped to the UI thread, unlike the six above. These three

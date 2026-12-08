@@ -64,6 +64,7 @@ sealed class KeyItem {
         val isToggle: Boolean = false,
         val alternates: List<AlternateKey> = emptyList(),
         val fixedModifiers: KeyModifiers? = null,
+        val customDescription: String? = null,
     ) : KeyItem()
 
     // No description here, deliberately. It used to carry one and nothing ever

@@ -3651,6 +3651,12 @@ internal fun MainActivity.injectBridgeRelay() {
                     } else if (d.cmd === 'toggleExtraKeyRow') {
                         result = AndroidBridge.toggleExtraKeyRow(token);
                         ch.postMessage({id: d.id, ok: true, data: result});
+                    } else if (d.cmd === 'toggleFullScreen') {
+                        result = AndroidBridge.toggleFullScreen(token);
+                        ch.postMessage({id: d.id, ok: true, data: result});
+                    } else if (d.cmd === 'customizeExtraKeyRow') {
+                        AndroidBridge.customizeExtraKeyRow(token);
+                        ch.postMessage({id: d.id, ok: true});
                     } else if (d.cmd === 'getUiScale' && window.__vscodroidUiScale) {
                         // This and the next are answered in the page, with no
                         // bridge call: the scale is the page's own viewport and
