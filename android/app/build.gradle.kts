@@ -155,7 +155,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.vscodroid"
+        applicationId = "com.vscodroid.agy"
         minSdk = 29
         // Held at 36 on purpose, and lint's OldTargetApi is answered rather than
         // ignored. Targeting 37 blocks local network access by default, so a dev
@@ -285,7 +285,8 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            val relSign = signingConfigs.getByName("release")
+            signingConfig = if (relSign.storeFile?.exists() == true) relSign else signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

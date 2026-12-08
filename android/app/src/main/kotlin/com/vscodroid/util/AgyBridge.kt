@@ -41,6 +41,9 @@ object AgyBridge {
     fun detectAgyUid(): Int? {
         if (probeDone && cachedAgyUid != null) return cachedAgyUid
         probeDone = true
+        if (!File("/system/bin/su").exists() && !File("/sbin/su").exists()) {
+            return null
+        }
         for (suBin in SU_CANDIDATES) {
             try {
                 val p = ProcessBuilder(
@@ -103,6 +106,8 @@ object AgyBridge {
         mergedEnv["SSL_CERT_FILE"] = "$AGY_PREFIX/etc/tls/cert.pem"
         mergedEnv["CURL_CA_BUNDLE"] = "$AGY_PREFIX/etc/tls/cert.pem"
         mergedEnv["GIT_SSL_CAINFO"] = "$AGY_PREFIX/etc/tls/cert.pem"
+        mergedEnv["OPENSSL_CONF"] = "$AGY_PREFIX/etc/tls/openssl.cnf"
+        mergedEnv["OPENSSL_MODULES"] = "$AGY_PREFIX/lib/ossl-modules"
         mergedEnv["TERMINFO"] = "$AGY_PREFIX/share/terminfo"
         mergedEnv["TMPDIR"] = "$AGY_PREFIX/tmp"
         mergedEnv["PATH"] = listOf(
@@ -157,6 +162,7 @@ object AgyBridge {
                 .append(shQuote(Environment.getUserDataDir(context))).append(' ')
                 .append(shQuote(Environment.getLogsDir(context))).append('\n')
             append("chmod 771 ").append(shQuote(filesDir)).append(' ').append(shQuote(cacheDir)).append(" 2>/dev/null || true\n")
+            append("chmod -R g+rX ").append(shQuote("$filesDir/usr")).append(" 2>/dev/null || true\n")
             append("chmod -R g+rwX ")
                 .append(shQuote("$filesDir/home")).append(' ')
                 .append(shQuote("$filesDir/server")).append(' ')
