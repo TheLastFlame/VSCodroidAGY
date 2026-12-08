@@ -913,7 +913,9 @@ class ProcessManager internal constructor(
                     serverRunId = runId
                     serverProcess = spawned
                     // Publish the owner and its readers together so Stop captures one run.
-                    listenUnreported = true
+                    // In AGY TCP mode (--port without --socket-path), server.js does not emit
+                    // the socket listeningLine; probeVersion() + keyed proof still authenticate it.
+                    listenUnreported = (backendTcpPort == 0)
                     startOutputReader()
                     startWatchdog()
                     true

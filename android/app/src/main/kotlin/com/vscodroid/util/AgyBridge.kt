@@ -161,6 +161,8 @@ object AgyBridge {
                 .append(shQuote(Environment.getExtensionsDir(context))).append(' ')
                 .append(shQuote(Environment.getUserDataDir(context))).append(' ')
                 .append(shQuote(Environment.getLogsDir(context))).append('\n')
+            val appRoot = File(filesDir).parent ?: filesDir
+            append("chmod 751 ").append(shQuote(appRoot)).append(" 2>/dev/null || true\n")
             append("chmod 771 ").append(shQuote(filesDir)).append(' ').append(shQuote(cacheDir)).append(" 2>/dev/null || true\n")
             append("chmod -R g+rX ").append(shQuote("$filesDir/usr")).append(" 2>/dev/null || true\n")
             append("chmod -R g+rwX ")
